@@ -94,7 +94,7 @@ export default function CaseStudyModal({ onClose, onBalanceDeducted, currentWall
     const fetchQuota = async () => {
         try {
             const token = localStorage.getItem('lawyer_token');
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             // SMART FIX: Added timestamp (?t=) and strict no-cache headers
             // so the mobile browser is FORCED to get the real database numbers.
@@ -179,7 +179,7 @@ export default function CaseStudyModal({ onClose, onBalanceDeducted, currentWall
 
         try {
             const token = localStorage.getItem('lawyer_token');
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const res = await fetch(`${API_BASE}/api/case-study/analyze`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -359,7 +359,7 @@ export default function CaseStudyModal({ onClose, onBalanceDeducted, currentWall
 
         try {
             const token = localStorage.getItem('lawyer_token');
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const res = await fetch(`${API_BASE}/api/case-study/chat`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },

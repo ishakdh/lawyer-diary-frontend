@@ -15,7 +15,7 @@ export default function SubscriptionModal({ onClose, cases }) {
     // Extracted fetch function so we can refresh data after a purchase
     const fetchWalletData = useCallback(async () => {
         try {
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const res = await fetch(`${API_BASE}/api/wallet`, {
                 headers: { 'Authorization': `Bearer ${localStorage.getItem('lawyer_token')}` }
             });
@@ -43,7 +43,7 @@ export default function SubscriptionModal({ onClose, cases }) {
 
         setPurchaseLoading(true);
         try {
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const res = await fetch(`${API_BASE}/api/wallet/purchase-plan`, {
                 method: 'POST',
                 headers: {

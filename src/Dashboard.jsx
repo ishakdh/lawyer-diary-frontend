@@ -67,7 +67,7 @@ export default function Dashboard({ onLogout }) {
     const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
     const [showStaffModal, setShowStaffModal] = useState(false);
     const [staffForm, setStaffForm] = useState({ name: '', phone: '', password: '' });
-    const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+    const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
     const initialFormState = {
         case_number: '', section: '', client_name: '', client_phone: '', opponent_name: '', court_name: '', next_hearing_date: ''
