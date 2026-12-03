@@ -46,7 +46,7 @@ export default function Register({ onNavigateToLogin }) {
 
         try {
             // FIX: Added API_BASE so the frontend connects to the backend correctly
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             // NOTE: Ensure this matches your backend route (e.g. /register-request vs /send-otp)
             const response = await fetch(`${API_BASE}/api/auth/register-request`, {
@@ -74,7 +74,7 @@ export default function Register({ onNavigateToLogin }) {
         setError('');
 
         try {
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             // NOTE: Ensure this matches your backend route
             const response = await fetch(`${API_BASE}/api/auth/register-verify`, {

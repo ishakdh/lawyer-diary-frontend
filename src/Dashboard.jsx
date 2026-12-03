@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import CalendarView from './CalendarView';
 import CaseNotesModal from './CaseNotesModal';
 import TopUpModal from './TopUpModal';
@@ -8,7 +8,7 @@ import SubscriptionModal from './SubscriptionModal';
 import CaseStudyModal from './CaseStudyModal';
 
 // Import the offline database and sync queue!
-import { db, queueOfflineAction } from './localDB';
+import { db, queueOfflineAction, clearLocalData } from './localDB';
 
 export default function Dashboard({ onLogout }) {
     const [cases, setCases] = useState([]);
@@ -67,7 +67,15 @@ export default function Dashboard({ onLogout }) {
     const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
     const [showStaffModal, setShowStaffModal] = useState(false);
     const [staffForm, setStaffForm] = useState({ name: '', phone: '', password: '' });
-    const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+    const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
+
+    // Staff/clerk logins can't add staff (the server also blocks it)
+    const isStaff = (() => {
+        try {
+            const payload = JSON.parse(atob((localStorage.getItem('lawyer_token') || '').split('.')[1]));
+            return payload?.role === 'staff';
+        } catch { return false; }
+    })();
 
     const initialFormState = {
         case_number: '', section: '', client_name: '', client_phone: '', opponent_name: '', court_name: '', next_hearing_date: ''
@@ -75,45 +83,82 @@ export default function Dashboard({ onLogout }) {
     const [formData, setFormData] = useState(initialFormState);
 
 
-    // --- 1. THE FIXED AUTO-SYNC ENGINE ---
+    const syncLock = useRef(false);
+
+    // --- 1. AUTO-SYNC ENGINE ---
+    // Sends queued offline actions in the order they were made.
+    // - A case created offline has a temporary id ("offline-123"). When it syncs,
+    //   the server returns the real id, and every later queued action for that
+    //   case (edit, hearing, transfer, close, delete) is sent to the real id.
+    // - Actions the server rejects for good (400/404/409/422) are dropped so they
+    //   don't block the queue forever. Network errors and expired logins keep
+    //   the rest of the queue for the next try.
     const runSyncEngine = useCallback(async () => {
         if (!navigator.onLine) return;
+        // Only one sync at a time: the "online" event, startup and the timer can
+        // fire together, and two runs would send the same queued action twice.
+        if (syncLock.current) return;
+        syncLock.current = true;
+        try {
 
-        const pendingActions = await db.syncQueue.toArray();
+        const pendingActions = await db.syncQueue.orderBy('id').toArray();
         if (pendingActions.length === 0) return;
 
         setSyncing(true);
         const token = localStorage.getItem('lawyer_token');
+        const idMap = {};
+        const resolveIds = (text) => (typeof text === 'string'
+            ? text.replace(/offline-\d+/g, (tempId) => idMap[tempId] || tempId)
+            : text);
 
         for (const item of pendingActions) {
-            try {
-                // Ensure endpoint is correctly formed with API_BASE
-                const targetUrl = item.endpoint.startsWith('http') ? item.endpoint : `${API_BASE}${item.endpoint}`;
+            const rawUrl = item.endpoint.startsWith('http') ? item.endpoint : `${API_BASE}${item.endpoint}`;
+            const targetUrl = resolveIds(rawUrl);
 
+            // Depends on an offline case that hasn't synced yet: try again next time
+            if (/offline-\d+/.test(targetUrl)) continue;
+
+            try {
                 const response = await fetch(targetUrl, {
                     method: item.method,
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
                     },
-                    body: JSON.stringify(item.payload)
+                    body: item.method === 'GET' || item.method === 'DELETE' ? undefined : JSON.stringify(item.payload)
                 });
 
                 if (response.ok) {
-                    // Successfully synced to server, remove from local queue
+                    if (item.tempId) {
+                        try {
+                            const data = await response.json();
+                            if (data?.case?.id) {
+                                idMap[item.tempId] = String(data.case.id);
+                                await db.cases.delete(item.tempId);
+                            }
+                        } catch { /* response without JSON body */ }
+                    }
+                    await db.syncQueue.delete(item.id);
+                } else if ([400, 404, 409, 422].includes(response.status)) {
+                    console.warn(`Dropping offline action ${item.id} (${item.action_type}): server returned ${response.status}`);
                     await db.syncQueue.delete(item.id);
                 } else {
-                    console.warn(`Sync failed for item ${item.id}, server returned status ${response.status}`);
+                    // 401/403 (login expired, account locked) or 5xx: keep everything for later
+                    console.warn(`Sync paused: server returned ${response.status}`);
+                    break;
                 }
             } catch (err) {
-                console.warn('Sync network error for item:', item.id, err);
-                // Continue loop or break depending on network availability
+                console.warn('Sync network error, will retry later:', err);
+                break;
             }
         }
 
         setSyncing(false);
         // Refresh cases from live server to populate DB
         fetchCases();
+        } finally {
+            syncLock.current = false;
+        }
     }, [API_BASE]);
 
     // --- 2. NETWORK LISTENERS & 12-HOUR TIMER ---
@@ -169,9 +214,11 @@ export default function Dashboard({ onLogout }) {
             const data = await response.json();
 
             if (data.success) {
-                setCases(data.cases);
+                // Keep cases created offline that haven't reached the server yet
+                const unsynced = (await db.cases.toArray()).filter(c => String(c.id).startsWith('offline-'));
+                setCases([...unsynced, ...data.cases]);
                 await db.cases.clear();
-                await db.cases.bulkPut(data.cases);
+                await db.cases.bulkPut([...unsynced, ...data.cases]);
             } else {
                 setError('Failed to load live cases.');
             }
@@ -309,13 +356,17 @@ export default function Dashboard({ onLogout }) {
         const token = localStorage.getItem('lawyer_token');
         const url = editingId ? `${API_BASE}/api/cases/${editingId}` : `${API_BASE}/api/cases`;
         const method = editingId ? 'PUT' : 'POST';
+        // The edit form doesn't change notes; don't send them, or an older copy
+        // could overwrite hearing notes added in the meantime
+        const casePayload = { ...formData };
+        if (editingId) delete casePayload.notes;
 
         if (isOnline) {
             try {
                 const response = await fetch(url, {
                     method: method,
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify(formData)
+                    body: JSON.stringify(casePayload)
                 });
                 const data = await response.json();
                 if (data.success) {
@@ -323,19 +374,23 @@ export default function Dashboard({ onLogout }) {
                     fetchCases();
                 } else alert(data.message || 'Failed to save case');
             } catch (err) {
-                await saveCaseOffline(url, method);
+                await saveCaseOffline(url, method, casePayload);
             }
         } else {
-            await saveCaseOffline(url, method);
+            await saveCaseOffline(url, method, casePayload);
         }
         setIsSubmitting(false);
     };
 
-    const saveCaseOffline = async (url, method) => {
+    const saveCaseOffline = async (url, method, casePayload) => {
         const tempId = editingId || `offline-${Date.now()}`;
-        const offlineCase = { ...formData, id: tempId, is_closed: false, is_transferred: false };
+        // Editing an offline-only case: send the edit to its temporary id,
+        // the sync engine swaps in the real id once the case is created
+        const targetUrl = editingId ? `${API_BASE}/api/cases/${editingId}` : url;
+        const existing = editingId ? await db.cases.get(editingId) : null;
+        const offlineCase = { ...(existing || {}), ...formData, id: tempId, is_closed: existing?.is_closed || false, is_transferred: false };
         await db.cases.put(offlineCase);
-        await queueOfflineAction('SAVE_CASE', url, method, formData);
+        await queueOfflineAction('SAVE_CASE', targetUrl, method, casePayload, editingId ? null : tempId);
         setShowModal(false);
         loadCasesFromLocal();
         alert('Saved to device. Will sync to chamber when online.');
@@ -618,7 +673,9 @@ export default function Dashboard({ onLogout }) {
                         <span className="md:hidden">Mirroring Account (Read/Write)</span>
                     </div>
                     <button
-                        onClick={() => {
+                        onClick={async () => {
+                            // Don't keep the mirrored lawyer's cases on the admin's device
+                            await clearLocalData();
                             localStorage.setItem('lawyer_token', localStorage.getItem('admin_token_backup'));
                             localStorage.removeItem('admin_token_backup');
                             window.location.reload();
@@ -679,12 +736,14 @@ export default function Dashboard({ onLogout }) {
                                 >
                                     👤 My Profile
                                 </button>
+                                {!isStaff && (
                                 <button
                                     onClick={() => { setShowStaffModal(true); setShowProfileMenu(false); }}
                                     className="w-full text-left px-4 py-3 text-sm font-medium hover:bg-slate-50 transition border-b border-slate-100 flex items-center gap-2 text-indigo-700"
                                 >
                                     👥 Add Staff
                                 </button>
+                                )}
                                 <button
                                     onClick={() => { setShowSubscriptionModal(true); setShowProfileMenu(false); }}
                                     className="w-full text-left px-4 py-3 text-sm font-medium hover:bg-slate-50 transition border-b border-slate-100 flex items-center gap-2"
@@ -1268,7 +1327,7 @@ export default function Dashboard({ onLogout }) {
                 </div>
             )}
             {/* Profile Modal */}
-            {showProfileModal && <ProfileModal onClose={() => setShowProfileModal(false)} />}
+            {showProfileModal && <ProfileModal onClose={() => setShowProfileModal(false)} onSaved={(name) => { setLawyerName(name); localStorage.setItem('lawyer_name', name); }} />}
 
             {/* Subscription Modal */}
             {showSubscriptionModal && <SubscriptionModal onClose={() => setShowSubscriptionModal(false)} cases={cases} />}
@@ -1429,7 +1488,7 @@ export default function Dashboard({ onLogout }) {
 
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">Set Password</label>
-                                <input required type="password" placeholder="Min 4 characters" value={staffForm.password} onChange={e => setStaffForm({...staffForm, password: e.target.value})} className="w-full p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"/>
+                                <input required type="password" minLength={6} placeholder="Min 6 characters" value={staffForm.password} onChange={e => setStaffForm({...staffForm, password: e.target.value})} className="w-full p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"/>
                             </div>
 
                             <div className="pt-2 flex justify-end gap-3">

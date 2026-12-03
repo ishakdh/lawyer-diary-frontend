@@ -17,7 +17,7 @@ export default function ReferralModal({ onClose }) {
         try {
             const token = localStorage.getItem('lawyer_token');
             // FIX: Added the critical API_BASE_URL fallback so it hits your actual backend server
-            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.trvnx.com';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             const res = await fetch(`${API_BASE}/api/wallet/referral-stats`, {
                 headers: { 'Authorization': `Bearer ${token}` }

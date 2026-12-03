@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import PaymentWebhookAdmin from './components/PaymentWebhookAdmin';
+import { clearLocalData } from './localDB';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 // --- ADDED API BASE FOR LIVE DEPLOYMENT ---
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
 export default function MasterAdminDashboard({ onLogout }) {
     const [activeTab, setActiveTab] = useState('finance');
@@ -36,6 +37,7 @@ export default function MasterAdminDashboard({ onLogout }) {
 
     const [feeTiers, setFeeTiers] = useState([{ name: '0-10 Users', monthly: '', annual: '' }]);
     const [gateways, setGateways] = useState([{ provider: 'bKash', number: '', type: 'merchant' }]);
+    const [aiPricing, setAiPricing] = useState({ mode: 'free', free_per_month: '20', price_per_use: '1' });
     const [settings, setSettings] = useState({
         default_free_trial_months: '1', referral_reward_referrer_months: '1', referral_reward_referee_months: '1'
     });
@@ -108,6 +110,12 @@ export default function MasterAdminDashboard({ onLogout }) {
                 setSettings(prev => ({ ...prev, ...data.settings }));
                 if (data.settings.subscription_tiers) { try { setFeeTiers(JSON.parse(data.settings.subscription_tiers)); } catch(e){} }
                 if (data.settings.payment_gateways) { try { setGateways(JSON.parse(data.settings.payment_gateways)); } catch(e){} }
+                if (data.settings.ai_pricing) {
+                    try {
+                        const p = JSON.parse(data.settings.ai_pricing);
+                        setAiPricing({ mode: p.mode === 'paid' ? 'paid' : 'free', free_per_month: String(p.free_per_month ?? 20), price_per_use: String(p.price_per_use ?? 1) });
+                    } catch { /* keep defaults if the saved plan is unreadable */ }
+                }
             }
         } catch (err) { console.error(err); } finally { setLoading(false); }
     };
@@ -230,6 +238,23 @@ export default function MasterAdminDashboard({ onLogout }) {
         } catch (err) { alert('Failed to save gateways.'); }
     };
 
+    const handleSaveAiPricing = async (e) => {
+        e.preventDefault();
+        try {
+            const token = localStorage.getItem('lawyer_token');
+            const res = await fetch(`${API_BASE}/api/admin/settings`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ ai_pricing: {
+                    mode: aiPricing.mode,
+                    free_per_month: Number(aiPricing.free_per_month),
+                    price_per_use: Number(aiPricing.price_per_use)
+                } })
+            });
+            if ((await res.json()).success) showSuccess('AI plan saved!');
+            else alert('Failed to save AI plan.');
+        } catch { alert('Failed to save AI plan.'); }
+    };
+
     const handleCreateAdmin = async (e) => {
         e.preventDefault();
         try {
@@ -260,6 +285,8 @@ export default function MasterAdminDashboard({ onLogout }) {
             const res = await fetch(`${API_BASE}/api/admin/impersonate/${userId}`, { method: 'POST', headers: { 'Authorization': `Bearer ${adminToken}` }});
             const data = await res.json();
             if (data.success) {
+                // Start the mirrored account with an empty device cache
+                await clearLocalData();
                 localStorage.setItem('admin_token_backup', adminToken);
                 localStorage.setItem('lawyer_token', data.token);
                 window.location.reload();
@@ -355,6 +382,9 @@ export default function MasterAdminDashboard({ onLogout }) {
                         </button>
                         <button onClick={() => setActiveTab('plans')} className={menuBtnStyle('plans')}>
                             <span className="text-lg">💳</span> Subscription Plans
+                        </button>
+                        <button onClick={() => setActiveTab('ai')} className={menuBtnStyle('ai')}>
+                            <span className="text-lg">🤖</span> AI Plan
                         </button>
                         <button onClick={() => setActiveTab('gateways')} className={menuBtnStyle('gateways')}>
                             <span className="text-lg">🏦</span> Payment Gateways
@@ -767,6 +797,42 @@ export default function MasterAdminDashboard({ onLogout }) {
                         )}
 
                         {/* TAB: SMS WEBHOOKS */}
+                        {/* TAB: AI ASSISTANT PLAN */}
+                        {activeTab === 'ai' && (
+                            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow max-w-2xl">
+                                <h2 className="text-lg font-bold text-white border-b border-slate-700 pb-3 mb-5">AI Assistant Plan</h2>
+                                <form onSubmit={handleSaveAiPricing} className="space-y-4">
+                                    <label className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer ${aiPricing.mode === 'free' ? 'border-blue-500 bg-slate-900' : 'border-slate-700'}`}>
+                                        <input type="radio" name="ai_mode" checked={aiPricing.mode === 'free'} onChange={() => setAiPricing({ ...aiPricing, mode: 'free' })} className="mt-1" />
+                                        <div>
+                                            <p className="text-white font-semibold">1. Fully Free</p>
+                                            <p className="text-xs text-slate-400">Lawyers and staff can use the AI assistant without limit. Nothing is taken from the wallet.</p>
+                                        </div>
+                                    </label>
+                                    <label className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer ${aiPricing.mode === 'paid' ? 'border-blue-500 bg-slate-900' : 'border-slate-700'}`}>
+                                        <input type="radio" name="ai_mode" checked={aiPricing.mode === 'paid'} onChange={() => setAiPricing({ ...aiPricing, mode: 'paid' })} className="mt-1" />
+                                        <div className="flex-1">
+                                            <p className="text-white font-semibold">2. Free uses per month, then pay per use</p>
+                                            <p className="text-xs text-slate-400 mb-3">Each new case study or new AI discussion counts as one use. Follow-up questions in the same discussion are free.</p>
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block text-sm text-slate-300 mb-1">Free uses per month</label>
+                                                    <input type="number" min="0" step="1" required={aiPricing.mode === 'paid'} disabled={aiPricing.mode !== 'paid'} value={aiPricing.free_per_month} onChange={e => setAiPricing({ ...aiPricing, free_per_month: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-white outline-none focus:border-blue-500 disabled:opacity-50" />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-sm text-slate-300 mb-1">Price per use after that (৳)</label>
+                                                    <input type="number" min="0" step="0.01" required={aiPricing.mode === 'paid'} disabled={aiPricing.mode !== 'paid'} value={aiPricing.price_per_use} onChange={e => setAiPricing({ ...aiPricing, price_per_use: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-white outline-none focus:border-blue-500 disabled:opacity-50" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </label>
+                                    <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white font-medium px-6 py-2.5 rounded-lg transition shadow">
+                                        Save AI Plan
+                                    </button>
+                                </form>
+                            </div>
+                        )}
+
                         {activeTab === 'webhooks' && (
                             <PaymentWebhookAdmin />
                         )}

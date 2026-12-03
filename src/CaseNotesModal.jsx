@@ -9,7 +9,7 @@ export default function CaseNotesModal({ caseItem, onClose, onRefresh }) {
         try {
             const token = localStorage.getItem('lawyer_token');
             // FIX: Use VITE_API_URL so it hits your backend domain correctly
-            const apiUrl = import.meta.env.VITE_API_URL || '';
+            const apiUrl = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const response = await fetch(`${apiUrl}/api/cases/${caseItem.id}/notes`, {
                 method: 'PUT',
                 headers: {

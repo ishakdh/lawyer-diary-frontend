@@ -16,7 +16,7 @@ export default function TopUpModal({ onClose, onSuccessfulTopUp }) {
     const fetchGateways = async () => {
         try {
             const token = localStorage.getItem('lawyer_token');
-            const API_BASE = import.meta.env.VITE_API_URL || '';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
             const res = await fetch(`${API_BASE}/api/payment/gateways`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -44,7 +44,7 @@ export default function TopUpModal({ onClose, onSuccessfulTopUp }) {
         setLoading(true);
         try {
             const token = localStorage.getItem('lawyer_token');
-            const API_BASE = import.meta.env.VITE_API_URL || '';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             const res = await fetch(`${API_BASE}/api/wallet/verify-manual`, {
                 method: 'POST',
