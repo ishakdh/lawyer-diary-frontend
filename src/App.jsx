@@ -14,7 +14,12 @@ export default function App() {
   const token = localStorage.getItem('lawyer_token');
   const [isLoggedIn, setIsLoggedIn] = useState(!!token);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [referredByCode, setReferredByCode] = useState('');
+  // Referral links look like /register?ref=CODE -> open sign-up with the code filled in
+  const refFromUrl = (() => {
+    try { return (new URLSearchParams(window.location.search).get('ref') || '').trim().toUpperCase(); }
+    catch { return ''; }
+  })();
+  const [referredByCode, setReferredByCode] = useState(refFromUrl);
 
   useEffect(() => {
     if (token) {
@@ -24,11 +29,12 @@ export default function App() {
   }, [token]);
 
   // View state added: 'signup_verify'
-  const [view, setView] = useState('signin');
+  const [view, setView] = useState(refFromUrl && !token ? 'signup' : 'signin');
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [otp, setOtp] = useState('');
@@ -45,6 +51,7 @@ export default function App() {
     setView('signin');
     setPhone('');
     setPassword('');
+    setEmail('');
     setReferredByCode('');
   };
 
@@ -87,6 +94,7 @@ export default function App() {
         body: JSON.stringify({
           full_name: fullName,
           phone,
+          email: email.trim(),
           password,
           address,
           auto_sms_enabled: true,
@@ -116,6 +124,7 @@ export default function App() {
       const data = await res.json();
       if (data.success) {
         setSuccessMsg('Account verified successfully! Please sign in.');
+        if (window.location.search) window.history.replaceState(null, '', '/');
         setTimeout(() => {
           setSuccessMsg('');
           setOtp('');
@@ -134,11 +143,11 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/auth/forgot-password-request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json();
-      if (data.success) setView('forgot_verify');
-      else setError(data.message || 'Phone number not found.');
+      if (data.success) { setOtp(''); setView('forgot_verify'); }
+      else setError(data.message || 'No account found with this email.');
     } catch (err) { setError('Server error requesting password reset.'); }
     setLoading(false);
   };
@@ -151,7 +160,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/auth/forgot-password-verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, otp_code: otp }),
+        body: JSON.stringify({ email: email.trim(), otp_code: otp }),
       });
       const data = await res.json();
       if (data.success) setView('forgot_reset');
@@ -168,7 +177,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, new_password: newPassword }),
+        body: JSON.stringify({ email: email.trim(), otp_code: otp, new_password: newPassword }),
       });
       const data = await res.json();
       if (data.success) {
@@ -177,6 +186,7 @@ export default function App() {
           setSuccessMsg('');
           setPassword('');
           setNewPassword('');
+          setOtp('');
           setView('signin');
         }, 1500);
       } else { setError(data.message || 'Failed to update password.'); }
@@ -199,7 +209,7 @@ export default function App() {
               {view === 'signin' && 'Sign In to Your Workspace'}
               {view === 'signup' && 'Create New Advocate Account'}
               {view === 'terms' && 'Legal Agreement & Terms'}
-              {view === 'signup_verify' && 'Verify WhatsApp OTP'}
+              {view === 'signup_verify' && 'Verify Your Email'}
               {(view === 'forgot_phone' || view === 'forgot_verify' || view === 'forgot_reset') && 'Reset Password'}
             </p>
           </div>
@@ -237,14 +247,19 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number *</label>
-                  <input type="text" placeholder="017XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <input type="tel" placeholder="017XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Password *</label>
-                  <input type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Email *</label>
+                  <input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <p className="text-xs text-slate-500 mt-1">We will send a verification code to this email.</p>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Chamber Address</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Password * <span className="font-normal text-slate-500">(min. 6 characters)</span></label>
+                  <input type="password" autoComplete="new-password" minLength={6} placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Chamber Address (Optional)</label>
                   <input type="text" placeholder="Supreme Court Bar Association, Dhaka" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" />
                 </div>
 
@@ -314,14 +329,17 @@ export default function App() {
           {view === 'signup_verify' && (
               <form onSubmit={handleSignUpVerify} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter 6-Digit OTP sent to {phone}</label>
-                  <input type="text" placeholder="123456" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-center tracking-widest text-lg" required />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter the 6-digit code sent to {email}</label>
+                  <p className="text-xs text-slate-500 mb-2">Check your inbox and spam folder. The code expires in 10 minutes.</p>
+                  <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="------" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-center tracking-widest text-lg" required />
                 </div>
                 <button type="submit" disabled={loading} className="w-full bg-green-600 text-white font-medium py-2.5 rounded-lg hover:bg-green-700 transition disabled:opacity-50">
                   {loading ? 'Verifying...' : 'Verify OTP & Create Account'}
                 </button>
                 <div className="text-center pt-2">
                   <button type="button" onClick={() => { setView('signup'); setError(''); }} className="text-sm text-slate-500 hover:text-slate-800">← Back to Registration</button>
+                  <span className="text-slate-300 mx-2">|</span>
+                  <button type="button" disabled={loading} onClick={handleSignUpRequest} className="text-sm text-blue-600 hover:underline disabled:opacity-50">Resend code</button>
                 </div>
               </form>
           )}
@@ -330,11 +348,12 @@ export default function App() {
           {view === 'forgot_phone' && (
               <form onSubmit={handleForgotRequest} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter Your Phone Number</label>
-                  <input type="text" placeholder="017XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter Your Account Email</label>
+                  <input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <p className="text-xs text-slate-500 mt-1">We will email you a 6-digit reset code.</p>
                 </div>
                 <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition disabled:opacity-50">
-                  {loading ? 'Sending OTP...' : 'Send Reset OTP'}
+                  {loading ? 'Sending code...' : 'Send Reset Code'}
                 </button>
                 <div className="text-center pt-2">
                   <button type="button" onClick={() => { setView('signin'); setError(''); }} className="text-sm text-slate-500 hover:text-slate-800">← Back to Sign In</button>
@@ -346,14 +365,17 @@ export default function App() {
           {view === 'forgot_verify' && (
               <form onSubmit={handleForgotVerify} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter 6-Digit OTP sent to phone</label>
-                  <input type="text" placeholder="123456" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-center tracking-widest text-lg" required />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter the 6-digit code sent to {email}</label>
+                  <p className="text-xs text-slate-500 mb-2">Check your inbox and spam folder. The code expires in 10 minutes.</p>
+                  <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="------" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-center tracking-widest text-lg" required />
                 </div>
                 <button type="submit" disabled={loading} className="w-full bg-green-600 text-white font-medium py-2.5 rounded-lg hover:bg-green-700 transition disabled:opacity-50">
                   {loading ? 'Verifying...' : 'Verify OTP'}
                 </button>
                 <div className="text-center pt-2">
                   <button type="button" onClick={() => { setView('signin'); setError(''); }} className="text-sm text-slate-500 hover:text-slate-800">← Cancel</button>
+                  <span className="text-slate-300 mx-2">|</span>
+                  <button type="button" disabled={loading} onClick={handleForgotRequest} className="text-sm text-blue-600 hover:underline disabled:opacity-50">Resend code</button>
                 </div>
               </form>
           )}
@@ -362,8 +384,8 @@ export default function App() {
           {view === 'forgot_reset' && (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter New Password</label>
-                  <input type="password" placeholder="••••••••" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter New Password <span className="font-normal text-slate-500">(min. 6 characters)</span></label>
+                  <input type="password" autoComplete="new-password" minLength={6} placeholder="••••••••" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none" required />
                 </div>
                 <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition disabled:opacity-50">
                   {loading ? 'Updating...' : 'Update Password'}
