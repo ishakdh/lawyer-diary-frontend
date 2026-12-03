@@ -426,7 +426,10 @@ export default function CaseStudyModal({ onClose, onBalanceDeducted, currentWall
                         <div>
                             <p className="text-[10px] text-purple-700 font-black tracking-wider uppercase mb-0.5">Free Study & Billing Policy</p>
                             <p className="text-xs text-purple-900 font-medium leading-relaxed">
-                                Free usage: <strong>{quota ? quota.used_this_month : 0} of 20 limit</strong>. After this, every case study will charge ৳1 for each case study.
+                                {!quota ? 'Loading your AI plan...'
+                                    : quota.mode === 'free' || Number(quota.price_per_use) <= 0
+                                        ? <>AI assistant is <strong>free</strong> for you. Use it as much as you need.</>
+                                        : <>Free usage: <strong>{Math.min(quota.used_this_month, quota.free_per_month)} of {quota.free_per_month}</strong> this month. After that, each new case study costs ৳{Number(quota.price_per_use).toFixed(2)} from your wallet.</>}
                             </p>
                         </div>
                         <div className="bg-white px-3 py-1.5 rounded-lg border border-purple-200 shadow-sm text-center shrink-0 ml-3">
