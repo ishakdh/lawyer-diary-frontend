@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Dashboard from './Dashboard';
 import MasterAdminDashboard from './MasterAdminDashboard';
+import { clearLocalData, claimLocalDataFor } from './localDB';
 
 const parseJwt = (token) => {
   try { return JSON.parse(atob(token.split('.')[1])); }
@@ -9,7 +10,7 @@ const parseJwt = (token) => {
 
 export default function App() {
   // Define the API Base URL from your Coolify environment variables
-  const API_BASE = import.meta.env.VITE_API_URL || '';
+  const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
   const token = localStorage.getItem('lawyer_token');
   const [isLoggedIn, setIsLoggedIn] = useState(!!token);
@@ -44,8 +45,12 @@ export default function App() {
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Wipe this account's cases and pending offline actions from the device
+    await clearLocalData();
     localStorage.removeItem('lawyer_token');
+    localStorage.removeItem('admin_token_backup');
+    localStorage.removeItem('local_data_owner');
     setIsLoggedIn(false);
     setIsAdmin(false);
     setView('signin');
@@ -67,6 +72,9 @@ export default function App() {
       });
       const data = await res.json();
       if (data.success) {
+        // If another account's data is still on this device, remove it first
+        const signedIn = parseJwt(data.token);
+        await claimLocalDataFor(signedIn?.actual_user_id || signedIn?.id || data.user?.id);
         localStorage.setItem('lawyer_token', data.token);
 
         // --- Save the lawyer's name ---
@@ -365,7 +373,7 @@ export default function App() {
           {view === 'forgot_verify' && (
               <form onSubmit={handleForgotVerify} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Enter the 6-digit code sent to {email}</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">If an account exists for {email}, we sent it a 6-digit code</label>
                   <p className="text-xs text-slate-500 mb-2">Check your inbox and spam folder. The code expires in 10 minutes.</p>
                   <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="------" value={otp} onChange={(e) => setOtp(e.target.value)} className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none text-center tracking-widest text-lg" required />
                 </div>

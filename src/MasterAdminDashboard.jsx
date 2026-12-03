@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import PaymentWebhookAdmin from './components/PaymentWebhookAdmin';
+import { clearLocalData } from './localDB';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 // --- ADDED API BASE FOR LIVE DEPLOYMENT ---
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
 export default function MasterAdminDashboard({ onLogout }) {
     const [activeTab, setActiveTab] = useState('finance');
@@ -260,6 +261,8 @@ export default function MasterAdminDashboard({ onLogout }) {
             const res = await fetch(`${API_BASE}/api/admin/impersonate/${userId}`, { method: 'POST', headers: { 'Authorization': `Bearer ${adminToken}` }});
             const data = await res.json();
             if (data.success) {
+                // Start the mirrored account with an empty device cache
+                await clearLocalData();
                 localStorage.setItem('admin_token_backup', adminToken);
                 localStorage.setItem('lawyer_token', data.token);
                 window.location.reload();

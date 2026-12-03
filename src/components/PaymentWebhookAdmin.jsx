@@ -11,7 +11,7 @@ export default function PaymentWebhookAdmin() {
         setLoading(true);
         try {
             const token = localStorage.getItem('lawyer_token') || localStorage.getItem('admin_token');
-            const API_BASE = import.meta.env.VITE_API_URL || '';
+            const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
             const res = await fetch(`${API_BASE}/api/admin/payment-webhooks`, {
                 headers: { 'Authorization': `Bearer ${token}` }
