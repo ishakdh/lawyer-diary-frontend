@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 // login page). main.jsx catches it into window.__ldInstallPrompt so it is never lost.
 // iPhone/iPad Safari never fires it, so iOS users get "Share -> Add to Home Screen" steps.
 
-const DISMISS_KEY = 'install_banner_dismissed_at';
-const DISMISS_DAYS = 3;
+// Closing (✕) hides the banner only until the next login or the next time the site is opened.
+// App.jsx fires 'ld-show-install' after every successful login to show it again.
 
 const isStandalone = () =>
     window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -17,26 +17,22 @@ const isIOS = () => {
 
 const isMobile = () => /android|iphone|ipad|ipod|mobile/i.test(window.navigator.userAgent || '') || isIOS();
 
-const recentlyDismissed = () => {
-    try {
-        const t = Number(localStorage.getItem(DISMISS_KEY) || 0);
-        return t && Date.now() - t < DISMISS_DAYS * 864e5;
-    } catch { return false; }
-};
-
 export default function InstallAppBanner() {
     const [prompt, setPrompt] = useState(() => window.__ldInstallPrompt || null);
-    const [hidden, setHidden] = useState(() => isStandalone() || recentlyDismissed());
+    const [hidden, setHidden] = useState(() => isStandalone());
     const [showIosHelp, setShowIosHelp] = useState(false);
     const ios = isIOS();
 
     useEffect(() => {
         const onReady = () => setPrompt(window.__ldInstallPrompt || null);
         const onInstalled = () => { setPrompt(null); setHidden(true); };
+        const onLogin = () => setHidden(isStandalone());
         window.addEventListener('ld-install-ready', onReady);
+        window.addEventListener('ld-show-install', onLogin);
         window.addEventListener('appinstalled', onInstalled);
         return () => {
             window.removeEventListener('ld-install-ready', onReady);
+            window.removeEventListener('ld-show-install', onLogin);
             window.removeEventListener('appinstalled', onInstalled);
         };
     }, []);
@@ -48,7 +44,6 @@ export default function InstallAppBanner() {
     if (!canPrompt && !ios && !isMobile()) return null;
 
     const dismiss = () => {
-        try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* ignore */ }
         setHidden(true);
     };
 
