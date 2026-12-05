@@ -85,6 +85,8 @@ export default function App() {
         const decoded = parseJwt(data.token);
         setIsAdmin(decoded?.is_admin || false);
         setIsLoggedIn(true);
+        // Show the "install the app" banner again on every login (hidden if already installed)
+        window.dispatchEvent(new Event('ld-show-install'));
       } else { setError(data.message || 'Invalid phone or password.'); }
     } catch (err) { setError('Server error during sign in.'); }
     setLoading(false);
