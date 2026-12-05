@@ -8,7 +8,10 @@ import autoTable from 'jspdf-autotable';
 const API_BASE = import.meta.env.VITE_API_URL || 'https://server.lawyer.linduxbd.com';
 
 export default function MasterAdminDashboard({ onLogout }) {
-    const [activeTab, setActiveTab] = useState('finance');
+    const [activeTab, setActiveTabRaw] = useState('finance');
+    const [menuOpen, setMenuOpen] = useState(false);
+    // On phones the menu is a drawer: close it after choosing a section
+    const setActiveTab = (tab) => { setActiveTabRaw(tab); setMenuOpen(false); };
     const [stats, setStats] = useState({ total_users: 0, active_users: 0, inactive_users: 0, platform_wallet_volume: '0.00' });
     const [users, setUsers] = useState([]);
 
@@ -341,6 +344,16 @@ export default function MasterAdminDashboard({ onLogout }) {
         }
     };
 
+    // Lawyers shown in the User Management list (search + paid/free filter)
+    const visibleUsers = users.filter(u => {
+        if (u.is_admin) return false;
+        const matchesSearch = u.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            u.phone_number?.includes(searchQuery);
+        const isPaid = new Date(u.trial_ends_at) > new Date();
+        const matchesSub = subFilter === 'all' ? true : subFilter === 'paid' ? isPaid : !isPaid;
+        return matchesSearch && matchesSub;
+    });
+
     // Helper for Sidebar active state styling
     const menuBtnStyle = (tabName) => `
         w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition flex items-center gap-3
@@ -350,24 +363,33 @@ export default function MasterAdminDashboard({ onLogout }) {
     return (
         <div className="h-screen flex flex-col bg-slate-900 text-slate-100 font-sans overflow-hidden">
             {/* TOP NAVIGATION BAR */}
-            <nav className="bg-slate-800 border-b border-slate-700 px-8 py-4 flex justify-between items-center shadow-lg shrink-0 z-10">
-                <div className="flex items-center gap-3">
-                    <span className="text-2xl">⚡</span>
+            <nav className="bg-slate-800 border-b border-slate-700 px-3 py-3 md:px-8 md:py-4 flex justify-between items-center shadow-lg shrink-0 z-10 gap-2">
+                <div className="flex items-center gap-2 md:gap-3 min-w-0">
+                    <button onClick={() => setMenuOpen(true)} aria-label="Open menu" className="md:hidden text-2xl leading-none px-2 py-1 rounded-lg hover:bg-slate-700">☰</button>
+                    <span className="text-2xl hidden md:inline">⚡</span>
                     <div>
                         <h1 className="text-lg font-bold text-white leading-none">Lawyer Diary</h1>
                         <span className="text-xs text-slate-400">Master Control Panel</span>
                     </div>
                 </div>
                 <div className="flex items-center gap-4">
-                    <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs px-3 py-1 rounded-full">Active Master Admin</span>
+                    <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] md:text-xs px-2 md:px-3 py-1 rounded-full whitespace-nowrap"><span className="hidden sm:inline">Active </span>Master Admin</span>
                 </div>
             </nav>
 
             {/* MAIN LAYOUT (SIDEBAR + CONTENT) */}
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-1 overflow-hidden relative">
 
-                {/* LEFT SIDEBAR MENU */}
-                <aside className="w-64 bg-slate-900/50 border-r border-slate-700 flex flex-col p-4 overflow-y-auto shrink-0 shadow-inner">
+                {/* Dark backdrop behind the phone menu drawer */}
+                {menuOpen && <div className="md:hidden fixed inset-0 bg-black/60 z-40" onClick={() => setMenuOpen(false)} />}
+
+                {/* LEFT SIDEBAR MENU (drawer on phones) */}
+                <aside className={`w-64 bg-slate-900 md:bg-slate-900/50 border-r border-slate-700 flex flex-col p-4 overflow-y-auto shrink-0 shadow-inner
+                    fixed md:static inset-y-0 left-0 z-50 transition-transform duration-200 ${menuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
+                    <div className="md:hidden flex justify-between items-center mb-3 px-2">
+                        <span className="font-bold text-white">⚡ Lawyer Diary</span>
+                        <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="text-slate-400 hover:text-white text-xl px-2">✕</button>
+                    </div>
                     <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3 px-2">Menu Navigation</div>
 
                     <div className="flex flex-col gap-1.5 flex-1">
@@ -398,7 +420,7 @@ export default function MasterAdminDashboard({ onLogout }) {
 
                         {/* ✨ MOVED: Manual Recharge is now right under Referral Matrix ✨ */}
                         <button
-                            onClick={() => setShowRechargeModal(true)}
+                            onClick={() => { setShowRechargeModal(true); setMenuOpen(false); }}
                             className="w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition flex items-center gap-3 text-emerald-400 hover:bg-slate-800 hover:text-emerald-300"
                         >
                             <span className="text-lg">💰</span> Manual Recharge
@@ -417,7 +439,7 @@ export default function MasterAdminDashboard({ onLogout }) {
                 </aside>
 
                 {/* RIGHT MAIN CONTENT AREA */}
-                <main className="flex-1 p-6 md:p-8 overflow-y-auto space-y-6 bg-slate-900">
+                <main className="flex-1 min-w-0 p-3 sm:p-6 md:p-8 overflow-y-auto space-y-4 md:space-y-6 bg-slate-900">
 
                     {actionMsg && (
                         <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 p-4 rounded-xl text-sm font-medium shadow-sm">
@@ -426,22 +448,22 @@ export default function MasterAdminDashboard({ onLogout }) {
                     )}
 
                     {/* TOP STATS WIDGETS */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                        <div className="bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-sm">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Lawyers</span>
-                            <div className="text-3xl font-bold mt-2 text-white">{loading ? '...' : stats.total_users}</div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
+                        <div className="bg-slate-800 border border-slate-700 p-3 md:p-5 rounded-2xl shadow-sm min-w-0">
+                            <span className="text-[10px] md:text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Lawyers</span>
+                            <div className="text-2xl md:text-3xl font-bold mt-2 truncate text-white">{loading ? '...' : stats.total_users}</div>
                         </div>
-                        <div className="bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-sm">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Active Subscriptions</span>
-                            <div className="text-3xl font-bold mt-2 text-emerald-400">{loading ? '...' : stats.active_users}</div>
+                        <div className="bg-slate-800 border border-slate-700 p-3 md:p-5 rounded-2xl shadow-sm min-w-0">
+                            <span className="text-[10px] md:text-xs text-slate-400 uppercase tracking-wider font-semibold">Active Subscriptions</span>
+                            <div className="text-2xl md:text-3xl font-bold mt-2 truncate text-emerald-400">{loading ? '...' : stats.active_users}</div>
                         </div>
-                        <div className="bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-sm">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Expired / Inactive</span>
-                            <div className="text-3xl font-bold mt-2 text-rose-400">{loading ? '...' : stats.inactive_users}</div>
+                        <div className="bg-slate-800 border border-slate-700 p-3 md:p-5 rounded-2xl shadow-sm min-w-0">
+                            <span className="text-[10px] md:text-xs text-slate-400 uppercase tracking-wider font-semibold">Expired / Inactive</span>
+                            <div className="text-2xl md:text-3xl font-bold mt-2 truncate text-rose-400">{loading ? '...' : stats.inactive_users}</div>
                         </div>
-                        <div className="bg-slate-800 border border-slate-700 p-5 rounded-2xl shadow-sm">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Platform Volume</span>
-                            <div className="text-3xl font-bold mt-2 text-blue-400">৳{loading ? '...' : Number(stats.platform_wallet_volume || 0).toFixed(2)}</div>
+                        <div className="bg-slate-800 border border-slate-700 p-3 md:p-5 rounded-2xl shadow-sm min-w-0">
+                            <span className="text-[10px] md:text-xs text-slate-400 uppercase tracking-wider font-semibold">Platform Volume</span>
+                            <div className="text-2xl md:text-3xl font-bold mt-2 truncate text-blue-400">৳{loading ? '...' : Number(stats.platform_wallet_volume || 0).toFixed(2)}</div>
                         </div>
                     </div>
 
@@ -638,7 +660,7 @@ export default function MasterAdminDashboard({ onLogout }) {
                         {activeTab === 'users' && (
                             <div className="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow">
 
-                                <div className="p-5 border-b border-slate-700 flex flex-col md:flex-row justify-between items-center gap-4">
+                                <div className="p-4 md:p-5 border-b border-slate-700 flex flex-col md:flex-row justify-between md:items-center gap-3 md:gap-4">
                                     <h2 className="font-bold text-white text-base">Lawyer Database</h2>
 
                                     <div className="flex items-center gap-3 w-full md:w-auto">
@@ -647,12 +669,12 @@ export default function MasterAdminDashboard({ onLogout }) {
                                             placeholder="Search by name or phone..."
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
-                                            className="px-4 py-1.5 text-sm bg-slate-900 border border-slate-600 text-slate-200 rounded-lg outline-none focus:border-blue-500 w-full md:w-64 placeholder-slate-500"
+                                            className="px-3 md:px-4 py-2 md:py-1.5 text-sm bg-slate-900 border border-slate-600 text-slate-200 rounded-lg outline-none focus:border-blue-500 w-full md:w-64 placeholder-slate-500 min-w-0"
                                         />
                                         <select
                                             value={subFilter}
                                             onChange={(e) => setSubFilter(e.target.value)}
-                                            className="px-4 py-1.5 text-sm bg-slate-900 border border-slate-600 text-slate-200 rounded-lg outline-none focus:border-blue-500"
+                                            className="w-28 md:w-auto shrink-0 px-2 md:px-4 py-2 md:py-1.5 text-sm bg-slate-900 border border-slate-600 text-slate-200 rounded-lg outline-none focus:border-blue-500"
                                         >
                                             <option value="all">All IDs</option>
                                             <option value="paid">Subscribed ID (Paid)</option>
@@ -661,7 +683,39 @@ export default function MasterAdminDashboard({ onLogout }) {
                                     </div>
                                 </div>
 
-                                <div className="overflow-x-auto">
+                                {/* Phones: one card per lawyer */}
+                                <div className="md:hidden divide-y divide-slate-700/60">
+                                    {visibleUsers.map(u => {
+                                        const isPaid = new Date(u.trial_ends_at) > new Date();
+                                        return (
+                                            <div key={u.id} className="p-4 space-y-3">
+                                                <div className="flex justify-between items-start gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="font-medium text-white truncate">{u.full_name}</div>
+                                                        <div className="text-xs text-slate-400">{u.phone_number}</div>
+                                                    </div>
+                                                    <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase shrink-0 ${isPaid ? 'bg-blue-900/50 text-blue-400 border border-blue-800' : 'bg-slate-700 text-slate-300 border border-slate-600'}`}>
+                                                        {isPaid ? 'Paid ID' : 'Free ID'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                                                    <span className={`px-2 py-0.5 rounded ${u.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{u.is_active ? 'Active' : 'Locked'}</span>
+                                                    <span>Referrals: <b className="text-purple-300">{u.total_referrals}</b></span>
+                                                    <span>Expires: <b className="text-slate-200">{formatDate(u.trial_ends_at)}</b></span>
+                                                </div>
+                                                <div className="grid grid-cols-4 gap-2">
+                                                    <button onClick={() => handleOpenViewModal(u.id)} className="bg-sky-600/20 text-sky-400 py-2 rounded-lg text-xs border border-sky-500/30">View</button>
+                                                    <button onClick={() => handleMirrorUser(u.id)} className="bg-indigo-600/30 text-indigo-300 py-2 rounded-lg text-xs border border-indigo-500/30">🪞 Mirror</button>
+                                                    <button onClick={() => toggleActiveStatus(u.id)} className="bg-slate-700 text-slate-200 py-2 rounded-lg text-xs">{u.is_active ? 'Lock' : 'Unlock'}</button>
+                                                    <button onClick={() => deleteUser(u.id)} className="bg-rose-600/20 text-rose-400 py-2 rounded-lg text-xs border border-rose-500/30">Delete</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    {visibleUsers.length === 0 && <div className="p-6 text-center text-sm text-slate-500">No lawyers found.</div>}
+                                </div>
+
+                                <div className="hidden md:block overflow-x-auto">
                                     <table className="w-full text-left border-collapse text-sm">
                                         <thead>
                                         <tr className="bg-slate-900/60 text-slate-400 border-b border-slate-700">
@@ -674,18 +728,7 @@ export default function MasterAdminDashboard({ onLogout }) {
                                         </tr>
                                         </thead>
                                         <tbody>
-                                        {users
-                                            .filter(u => {
-                                                if (u.is_admin) return false;
-
-                                                const matchesSearch = u.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                                                    u.phone_number?.includes(searchQuery);
-                                                const isPaid = new Date(u.trial_ends_at) > new Date();
-                                                const matchesSub = subFilter === 'all' ? true :
-                                                    subFilter === 'paid' ? isPaid : !isPaid;
-
-                                                return matchesSearch && matchesSub;
-                                            })
+                                        {visibleUsers
                                             .map(u => {
                                                 const isPaid = new Date(u.trial_ends_at) > new Date();
                                                 return (
@@ -720,28 +763,28 @@ export default function MasterAdminDashboard({ onLogout }) {
 
                         {/* TAB: SUBSCRIPTION PLANS */}
                         {activeTab === 'plans' && (
-                            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow max-w-4xl">
-                                <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
+                            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-4 md:p-6 shadow max-w-4xl">
+                                <div className="flex flex-wrap gap-2 justify-between items-center border-b border-slate-700 pb-4 mb-4">
                                     <h2 className="text-lg font-bold text-white">Dynamic Fee Tiers</h2>
                                     <button onClick={addTierRow} className="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-sm transition">+ Add New Tier</button>
                                 </div>
 
                                 <form onSubmit={handleSaveTiers} className="space-y-4">
                                     {feeTiers.map((tier, index) => (
-                                        <div key={index} className="grid grid-cols-12 gap-4 items-end bg-slate-900/50 p-4 rounded-xl border border-slate-700">
-                                            <div className="col-span-4">
+                                        <div key={index} className="grid grid-cols-12 gap-3 md:gap-4 items-end bg-slate-900/50 p-3 md:p-4 rounded-xl border border-slate-700">
+                                            <div className="col-span-12 md:col-span-4">
                                                 <label className="block text-xs text-slate-400 mb-1">Tier Name (e.g. 0-10 Users)</label>
                                                 <input type="text" value={tier.name} onChange={(e) => updateTier(index, 'name', e.target.value)} required className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" />
                                             </div>
-                                            <div className="col-span-3">
+                                            <div className="col-span-12 sm:col-span-6 md:col-span-3">
                                                 <label className="block text-xs text-slate-400 mb-1">Monthly Fee (৳)</label>
                                                 <input type="number" value={tier.monthly} onChange={(e) => updateTier(index, 'monthly', e.target.value)} required className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" />
                                             </div>
-                                            <div className="col-span-3">
+                                            <div className="col-span-12 sm:col-span-6 md:col-span-3">
                                                 <label className="block text-xs text-slate-400 mb-1">Annual Fee (৳)</label>
                                                 <input type="number" value={tier.annual} onChange={(e) => updateTier(index, 'annual', e.target.value)} required className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" />
                                             </div>
-                                            <div className="col-span-2 pb-1">
+                                            <div className="col-span-12 md:col-span-2 pb-1">
                                                 <button type="button" onClick={() => removeTierRow(index)} className="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white py-2 rounded-lg text-sm transition">Remove</button>
                                             </div>
                                         </div>
@@ -755,16 +798,16 @@ export default function MasterAdminDashboard({ onLogout }) {
 
                         {/* TAB: PAYMENT GATEWAYS */}
                         {activeTab === 'gateways' && (
-                            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow max-w-4xl">
-                                <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
+                            <div className="bg-slate-800 border border-slate-700 rounded-2xl p-4 md:p-6 shadow max-w-4xl">
+                                <div className="flex flex-wrap gap-2 justify-between items-center border-b border-slate-700 pb-4 mb-4">
                                     <h2 className="text-lg font-bold text-white">Configured Gateways</h2>
                                     <button onClick={addGatewayRow} className="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 px-3 py-1.5 rounded-lg text-sm transition">+ Add Gateway</button>
                                 </div>
 
                                 <form onSubmit={handleSaveGateways} className="space-y-4">
                                     {gateways.map((gw, index) => (
-                                        <div key={index} className="grid grid-cols-12 gap-4 items-end bg-slate-900/50 p-4 rounded-xl border border-slate-700">
-                                            <div className="col-span-3">
+                                        <div key={index} className="grid grid-cols-12 gap-3 md:gap-4 items-end bg-slate-900/50 p-3 md:p-4 rounded-xl border border-slate-700">
+                                            <div className="col-span-12 sm:col-span-6 md:col-span-3">
                                                 <label className="block text-xs text-slate-400 mb-1">Provider</label>
                                                 <select value={gw.provider} onChange={(e) => updateGateway(index, 'provider', e.target.value)} className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-500 text-sm">
                                                     <option value="bKash">bKash</option>
@@ -773,18 +816,18 @@ export default function MasterAdminDashboard({ onLogout }) {
                                                     <option value="Upay">Upay</option>
                                                 </select>
                                             </div>
-                                            <div className="col-span-4">
+                                            <div className="col-span-12 md:col-span-4">
                                                 <label className="block text-xs text-slate-400 mb-1">Account Number</label>
                                                 <input type="text" value={gw.number} onChange={(e) => updateGateway(index, 'number', e.target.value)} required placeholder="01XXXXXXXXX" className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-500 text-sm" />
                                             </div>
-                                            <div className="col-span-3">
+                                            <div className="col-span-12 sm:col-span-6 md:col-span-3">
                                                 <label className="block text-xs text-slate-400 mb-1">Account Type</label>
                                                 <select value={gw.type} onChange={(e) => updateGateway(index, 'type', e.target.value)} className="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-500 text-sm">
                                                     <option value="personal">Personal (Send Money)</option>
                                                     <option value="merchant">Merchant (Make Payment)</option>
                                                 </select>
                                             </div>
-                                            <div className="col-span-2 pb-1">
+                                            <div className="col-span-12 md:col-span-2 pb-1">
                                                 <button type="button" onClick={() => removeGatewayRow(index)} className="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white py-2 rounded-lg text-sm transition">Remove</button>
                                             </div>
                                         </div>
@@ -936,7 +979,7 @@ export default function MasterAdminDashboard({ onLogout }) {
             {/* --- Detailed Advocate View Modal (Log Activity) --- */}
             {selectedUserDetail && (
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+                    <div className="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-2xl w-full p-4 md:p-6 relative max-h-[90vh] overflow-y-auto">
                         <button
                             onClick={() => setSelectedUserDetail(null)}
                             className="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold"
@@ -945,7 +988,7 @@ export default function MasterAdminDashboard({ onLogout }) {
                         </button>
                         <h3 className="text-xl font-bold mb-4 text-white border-b border-slate-700 pb-2">Profile: {selectedUserDetail.user.full_name}</h3>
 
-                        <div className="grid grid-cols-2 gap-4 mb-6 text-sm bg-slate-900 p-4 rounded-xl border border-slate-700">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-sm bg-slate-900 p-4 rounded-xl border border-slate-700">
                             <div><span className="text-slate-400 block text-xs uppercase font-medium">Phone Number</span> <span className="text-slate-200 font-bold">{selectedUserDetail.user.phone_number}</span></div>
                             <div><span className="text-slate-400 block text-xs uppercase font-medium">Joined Date</span> <span className="text-slate-200 font-bold">{formatDate(selectedUserDetail.user.created_at)}</span></div>
                             <div><span className="text-slate-400 block text-xs uppercase font-medium">Last Login</span> <span className="text-slate-200 font-bold">{formatDateTime(selectedUserDetail.user.last_login_at)}</span></div>
@@ -987,7 +1030,7 @@ export default function MasterAdminDashboard({ onLogout }) {
             {/* --- Sub-Admin View & Edit Modal --- */}
             {selectedAdmin && (
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+                    <div className="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl max-w-xl w-full p-4 md:p-6 relative max-h-[90vh] overflow-y-auto">
                         <button onClick={() => setSelectedAdmin(null)} className="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold">✕</button>
 
                         <div className="flex justify-between items-center border-b border-slate-700 pb-3 mb-5">
@@ -1002,7 +1045,7 @@ export default function MasterAdminDashboard({ onLogout }) {
 
                         {!isEditingAdmin ? (
                             <div className="space-y-4">
-                                <div className="grid grid-cols-2 gap-4 text-sm bg-slate-900 p-4 rounded-xl border border-slate-700">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-slate-900 p-4 rounded-xl border border-slate-700">
                                     <div><span className="text-slate-400 block text-xs uppercase font-medium">Name</span> <span className="text-white font-bold">{selectedAdmin.full_name}</span></div>
                                     <div><span className="text-slate-400 block text-xs uppercase font-medium">Login ID (Phone)</span> <span className="text-white font-bold">{selectedAdmin.phone_number}</span></div>
                                     <div><span className="text-slate-400 block text-xs uppercase font-medium">Account Status</span> <span className={selectedAdmin.is_active ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{selectedAdmin.is_active ? 'Active' : 'Locked'}</span></div>
